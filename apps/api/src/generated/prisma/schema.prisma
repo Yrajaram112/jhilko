@@ -1,0 +1,471 @@
+// Jhilko — full schema (CLAUDE.md §3)
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String  @id @default(cuid())
+  phone         String? @unique
+  email         String? @unique
+  name          String?
+  avatarUrl     String?
+  isGuest       Boolean @default(false)
+  preferredLang String  @default("ne")
+
+  orders    Order[]
+  addresses Address[]
+  reviews   Review[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([phone])
+  @@index([email])
+}
+
+model Partner {
+  id           String  @id @default(cuid())
+  name         String
+  phone        String  @unique
+  email        String? @unique
+  profilePhoto String?
+
+  citizenshipFront  String?
+  citizenshipBack   String?
+  selfieWithId      String?
+  citizenshipNumber String?
+  dateOfBirth       DateTime?
+  permanentAddress  String?
+
+  kycStatus        KYCStatus @default(PENDING)
+  kycVerifiedAt    DateTime?
+  kycVerifiedBy    String?
+  kycRejectionNote String?
+
+  agreementSignedAt DateTime?
+  agreementVersion  String?
+
+  bankName          String?
+  bankAccountNumber String?
+  bankBranch        String?
+
+  cityId String
+  city   City   @relation(fields: [cityId], references: [id])
+  zones  Zone[]
+
+  totalDeliveries Int       @default(0)
+  successRate     Float     @default(0)
+  avgRating       Float     @default(0)
+  isActive        Boolean   @default(false)
+  isOnline        Boolean   @default(false)
+  lastSeenAt      DateTime?
+
+  orders  Order[]
+  reviews Review[]
+  payouts Payout[]
+
+  emergencyContactName  String?
+  emergencyContactPhone String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([cityId])
+  @@index([kycStatus])
+}
+
+enum KYCStatus {
+  PENDING
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+model Province {
+  id        String     @id @default(cuid())
+  name      String
+  nameNe    String
+  districts District[]
+}
+
+model District {
+  id         String   @id @default(cuid())
+  name       String
+  nameNe     String
+  provinceId String
+  province   Province @relation(fields: [provinceId], references: [id])
+  cities     City[]
+}
+
+model City {
+  id             String   @id @default(cuid())
+  name           String
+  nameNe         String
+  slug           String   @unique
+  districtId     String
+  district       District @relation(fields: [districtId], references: [id])
+  latitude       Float?
+  longitude      Float?
+  isActive       Boolean  @default(false)
+  coverageRadius Float?
+
+  partners                Partner[]
+  zones                   Zone[]
+  orders                  Order[]
+  productCityAvailability ProductCityAvailability[]
+
+  @@index([slug])
+  @@index([isActive])
+}
+
+model Zone {
+  id              String    @id @default(cuid())
+  name            String
+  cityId          String
+  city            City      @relation(fields: [cityId], references: [id])
+  partners        Partner[]
+  baseDeliveryFee Int       @default(100)
+}
+
+model Category {
+  id        String    @id @default(cuid())
+  name      String
+  nameNe    String
+  slug      String    @unique
+  icon      String?
+  imageUrl  String?
+  sortOrder Int       @default(0)
+  isActive  Boolean   @default(true)
+  products  Product[]
+}
+
+model Product {
+  id            String  @id @default(cuid())
+  name          String
+  nameNe        String?
+  slug          String  @unique
+  description   String?
+  descriptionNe String?
+
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id])
+
+  images           ProductImage[]
+  variants         ProductVariant[]
+  cityAvailability ProductCityAvailability[]
+
+  tags      String[]
+  occasions String[]
+
+  isFeatured Boolean @default(false)
+  isActive   Boolean @default(true)
+
+  orderItems OrderItem[]
+  reviews    Review[]
+
+  newProductRequestId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([categoryId])
+  @@index([slug])
+}
+
+model ProductVariant {
+  id          String      @id @default(cuid())
+  productId   String
+  product     Product     @relation(fields: [productId], references: [id])
+  name        String
+  basePrice   Int
+  partnerCost Int?
+  stock       String      @default("AVAILABLE")
+  orderItems  OrderItem[]
+}
+
+model ProductImage {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+  url       String
+  alt       String?
+  isPrimary Boolean @default(false)
+  sortOrder Int     @default(0)
+}
+
+model ProductCityAvailability {
+  id          String  @id @default(cuid())
+  productId   String
+  product     Product @relation(fields: [productId], references: [id])
+  cityId      String
+  city        City    @relation(fields: [cityId], references: [id])
+  isAvailable Boolean @default(true)
+
+  @@unique([productId, cityId])
+}
+
+model Order {
+  id          String @id @default(cuid())
+  orderNumber String @unique
+
+  userId     String?
+  user       User?   @relation(fields: [userId], references: [id])
+  guestEmail String?
+  guestPhone String?
+
+  partnerId String?
+  partner   Partner? @relation(fields: [partnerId], references: [id])
+
+  cityId String
+  city   City   @relation(fields: [cityId], references: [id])
+
+  items OrderItem[]
+
+  recipientName     String
+  recipientPhone    String
+  recipientAddress  String?
+  recipientLat      Float?
+  recipientLng      Float?
+  recipientLandmark String?
+  deliveryNote      String?
+
+  senderName    String
+  senderPhone   String
+  senderMessage String?
+
+  isSurprise          Boolean   @default(false)
+  surpriseConfirmedAt DateTime?
+  surpriseToken       String?
+
+  deliveryDate       DateTime?
+  deliverySlot       String?
+  scheduledAt        DateTime?
+  deliveredAt        DateTime?
+  deliveryProofPhoto String?
+
+  subtotal    Int
+  deliveryFee Int
+  discount    Int @default(0)
+  total       Int
+
+  promoCode     String?
+  promoDiscount Int     @default(0)
+
+  paymentStatus     PaymentStatus @default(PENDING)
+  paymentMethod     String?
+  paymentGatewayRef String?
+  paymentVerifiedAt DateTime?
+
+  partnerPayout Int?
+  partnerPaidAt DateTime?
+
+  status        OrderStatus        @default(PLACED)
+  statusHistory OrderStatusEvent[]
+  payment       Payment?
+
+  senderCurrency   String @default("NPR")
+  senderAmountPaid Float?
+  exchangeRate     Float?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([orderNumber])
+  @@index([userId])
+  @@index([partnerId])
+  @@index([cityId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id         String          @id @default(cuid())
+  orderId    String
+  order      Order           @relation(fields: [orderId], references: [id])
+  productId  String
+  product    Product         @relation(fields: [productId], references: [id])
+  variantId  String?
+  variant    ProductVariant? @relation(fields: [variantId], references: [id])
+  quantity   Int             @default(1)
+  unitPrice  Int
+  totalPrice Int
+  customNote String?
+}
+
+model OrderStatusEvent {
+  id        String      @id @default(cuid())
+  orderId   String
+  order     Order       @relation(fields: [orderId], references: [id])
+  status    OrderStatus
+  note      String?
+  actorType String?
+  actorId   String?
+  metadata  Json?
+  createdAt DateTime    @default(now())
+
+  @@index([orderId])
+}
+
+enum OrderStatus {
+  PLACED
+  PAYMENT_PENDING
+  PAYMENT_CONFIRMED
+  PARTNER_NOTIFIED
+  PARTNER_ACCEPTED
+  ITEMS_SOURCED
+  OUT_FOR_DELIVERY
+  DELIVERY_ATTEMPTED
+  DELIVERED
+  DELIVERY_FAILED
+  CANCELLED
+  REFUND_INITIATED
+  REFUNDED
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  CONFIRMED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+model Payment {
+  id              String        @id @default(cuid())
+  orderId         String        @unique
+  order           Order         @relation(fields: [orderId], references: [id])
+  gateway         String
+  amount          Int
+  currency        String        @default("NPR")
+  status          PaymentStatus @default(PENDING)
+  gatewayRef      String?
+  gatewayResponse Json?
+  verifiedAt      DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+}
+
+model Payout {
+  id        String    @id @default(cuid())
+  partnerId String
+  partner   Partner   @relation(fields: [partnerId], references: [id])
+  orderIds  String[]
+  amount    Int
+  method    String
+  reference String?
+  status    String    @default("PENDING")
+  paidAt    DateTime?
+  createdAt DateTime  @default(now())
+}
+
+model Address {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  label       String?
+  fullAddress String
+  cityId      String
+  landmark    String?
+  latitude    Float?
+  longitude   Float?
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  orderId   String   @unique
+  partnerId String
+  partner   Partner  @relation(fields: [partnerId], references: [id])
+  productId String?
+  product   Product? @relation(fields: [productId], references: [id])
+  rating    Int
+  comment   String?
+  photos    String[]
+  isVisible Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+model PromoCode {
+  id               String   @id @default(cuid())
+  code             String   @unique
+  description      String?
+  discountType     String
+  discountValue    Int
+  minOrderValue    Int?
+  maxDiscount      Int?
+  usageLimit       Int?
+  usedCount        Int      @default(0)
+  perUserLimit     Int?
+  validFrom        DateTime
+  validUntil       DateTime
+  isActive         Boolean  @default(true)
+  applicableCities String[]
+  createdAt        DateTime @default(now())
+}
+
+model ProductRequest {
+  id          String   @id @default(cuid())
+  requestedBy String?
+  cityId      String?
+  productName String
+  description String?
+  reason      String?
+  status      String   @default("PENDING")
+  adminNote   String?
+  createdAt   DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String?
+  partnerId String?
+  type      String
+  title     String
+  body      String
+  data      Json?
+  isRead    Boolean  @default(false)
+  sentVia   String[]
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([partnerId])
+}
+
+model AdminUser {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String
+  role         String    @default("MODERATOR")
+  passwordHash String
+  totpSecret   String?
+  lastLoginAt  DateTime?
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  adminId    String
+  action     String
+  entityType String
+  entityId   String
+  before     Json?
+  after      Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([adminId])
+  @@index([entityType, entityId])
+}
